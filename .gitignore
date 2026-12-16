@@ -5,3 +5,8 @@ build-artifacts/
 .cm_ids
 tools/cm_watch_local.py
 release-*/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.kotlin/
