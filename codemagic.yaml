@@ -1,0 +1,50 @@
+workflows:
+  ios-build:
+    name: Doors — tests, screenshots, unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: latest
+    scripts:
+      - name: Xcode and project
+        script: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+      - name: Pick simulator
+        script: |
+          SIM=$(xcrun simctl list devices available -j | python3 tools/pick_sim.py)
+          echo "SIM=$SIM" >> $CM_ENV
+      - name: Unit + TCP tests (simulator, OIF mock on 127.0.0.1:3312)
+        script: |
+          set -o pipefail
+          mkdir -p build
+          python3 tools/oif_mock.py 3312 > build/oif_mock.log 2>&1 &
+          sleep 2
+          xcodebuild test -project Doors.xcodeproj -scheme Doors \
+            -destination "id=$SIM" -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/test.log | grep -E "error:|Test Case|Executed|skipped|\*\* (TEST|BUILD)" || true
+          cat build/oif_mock.log
+          grep -q "\*\* TEST SUCCEEDED \*\*" build/test.log
+          grep -q "testRealTCPAgainstMock\]' passed" build/test.log
+      - name: Screenshots
+        script: bash tools/screenshots.sh
+      - name: Build unsigned IPA (device)
+        script: |
+          set -o pipefail
+          xcodebuild build -project Doors.xcodeproj -scheme Doors -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tee build/device.log | grep -E "error:|\*\* BUILD" || true
+          grep -q "\*\* BUILD SUCCEEDED \*\*" build/device.log
+          mkdir -p build/ipa/Payload
+          cp -R build/device/Build/Products/Release-iphoneos/Doors.app build/ipa/Payload/
+          plutil -p build/ipa/Payload/Doors.app/Info.plist | grep -E "NSLocalNetwork|CFBundleShortVersion|CFBundleDisplayName"
+          (cd build/ipa && zip -qry ../Doors-unsigned.ipa Payload)
+          ls -la build/Doors-unsigned.ipa
+          (cd build && zip -qr shots.zip shots)
+    artifacts:
+      - build/Doors-unsigned.ipa
+      - build/shots.zip
+      - build/test.log
+      - build/device.log
+      - build/oif_mock.log
