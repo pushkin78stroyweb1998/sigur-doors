@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CheckCircle
@@ -33,6 +34,8 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MeetingRoom
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -66,6 +69,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,6 +89,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import ru.lst.doors.CameraBinding
 import ru.lst.doors.DoorsStore
 import ru.lst.doors.Phase
 import ru.lst.doors.oif.AccessPoint
@@ -185,9 +190,10 @@ fun LoginScreen(store: DoorsStore) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(store: DoorsStore, initialSelected: Int? = null, initialDialog: String? = null) {
+fun MainScreen(store: DoorsStore, initialSelected: Int? = store.settings.lastSelectedId, initialDialog: String? = null) {
     val scope = rememberCoroutineScope()
-    var selected by rememberSaveable { mutableStateOf(initialSelected) }
+    var selected by rememberSaveable { mutableStateOf(initialSelected?.takeIf { id -> store.points.any { it.id == id } }) }
+    LaunchedEffect(selected) { store.select(selected) }
     var query by rememberSaveable { mutableStateOf("") }
     var dialog by rememberSaveable { mutableStateOf(initialDialog) }
 
@@ -210,13 +216,23 @@ fun MainScreen(store: DoorsStore, initialSelected: Int? = null, initialDialog: S
             },
         )
         HorizontalDivider()
+        val p = store.points.firstOrNull { it.id == selected }
         Row(Modifier.fillMaxSize()) {
-            PointsPane(store, query, { query = it }, selected, { selected = it }, Modifier.weight(0.42f).fillMaxHeight())
-            VerticalDivider()
-            Box(Modifier.weight(0.58f).fillMaxHeight()) {
-                val p = store.points.firstOrNull { it.id == selected }
-                if (p == null) EmptyDetail() else PointDetail(store, p)
-                BannerHost(store, Modifier.align(Alignment.BottomCenter))
+            if (p == null) {
+                PointsPane(store, query, { query = it }, selected, { selected = it }, Modifier.weight(0.42f).fillMaxHeight())
+                VerticalDivider()
+                Box(Modifier.weight(0.58f).fillMaxHeight()) {
+                    EmptyDetail()
+                    BannerHost(store, Modifier.align(Alignment.BottomCenter))
+                }
+            } else {
+                // Слева — управление точкой, справа — постоянно открытый поток её камеры.
+                Box(Modifier.weight(0.38f).fillMaxHeight()) {
+                    PointDetail(store, p, onBack = { selected = null })
+                    BannerHost(store, Modifier.align(Alignment.BottomCenter))
+                }
+                VerticalDivider()
+                CameraPane(store, p, Modifier.weight(0.62f).fillMaxHeight(), openEditor = initialDialog == "camera")
             }
         }
     }
@@ -329,23 +345,32 @@ private fun EmptyDetail() {
 }
 
 @Composable
-fun PointDetail(store: DoorsStore, p: AccessPoint) {
+fun PointDetail(store: DoorsStore, p: AccessPoint, onBack: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     var dir by rememberSaveable(p.id) { mutableStateOf(PassDirection.ENTRY) }
     var confirmOpen by remember(p.id) { mutableStateOf(false) }
     var confirmEnable by remember(p.id) { mutableStateOf(false) }
     val busy = store.busyPointId == p.id
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        if (onBack != null) {
+            TextButton(onBack, contentPadding = PaddingValues(start = 0.dp, end = 12.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Все точки доступа")
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             StateChip(p.state)
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-            Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                InfoCell("Датчик двери", p.sensor.title)
-                InfoCell("ID", p.id.toString())
-                InfoCell("Зоны", "${p.zoneA} → ${p.zoneB}")
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    InfoCell("Датчик двери", p.sensor.title)
+                    InfoCell("ID", p.id.toString())
+                    InfoCell("Зоны", "${p.zoneA} → ${p.zoneB}")
+                }
                 InfoCell("Ответ сервера", p.rawState.ifEmpty { "—" })
             }
         }
@@ -360,7 +385,7 @@ fun PointDetail(store: DoorsStore, p: AccessPoint) {
                     }
                     Button(
                         onClick = { confirmOpen = true }, enabled = !busy && store.busyPointId == null && p.state.isOnline,
-                        modifier = Modifier.fillMaxWidth().height(72.dp), shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth().height(80.dp), shape = RoundedCornerShape(18.dp),
                     ) {
                         if (busy) CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp, color = MaterialTheme.colorScheme.onPrimary)
                         else {
@@ -455,6 +480,91 @@ private fun BannerHost(store: DoorsStore, modifier: Modifier) {
 
 // endregion
 
+// region Камера точки
+
+@Composable
+fun CameraPane(store: DoorsStore, p: AccessPoint, modifier: Modifier, openEditor: Boolean = false) {
+    var editing by remember(p.id) { mutableStateOf(openEditor) }
+    val binding = store.camera(p.id)
+    Box(modifier.background(Color.Black)) {
+        if (binding == null) {
+            Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Filled.Videocam, null, Modifier.size(72.dp), tint = Color.White.copy(alpha = 0.5f))
+                Spacer(Modifier.height(16.dp))
+                Text("К точке «${p.name}» камера не привязана", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                Text("Укажите IP камеры: здесь будет постоянно открыт её второй поток.", color = Color.White.copy(alpha = 0.7f))
+                Spacer(Modifier.height(20.dp))
+                Button({ editing = true }) {
+                    Icon(Icons.Filled.Videocam, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Привязать камеру")
+                }
+            }
+        } else {
+            val url = store.cameraUrl(p.id) ?: ""
+            var status by remember(url) { mutableStateOf<VideoStatus>(VideoStatus.Connecting) }
+            key(url) { LocalVideoRenderer.current(url, Modifier.fillMaxSize()) { status = it } }
+            VideoStatusBadge(status, binding.label, Modifier.align(Alignment.TopStart).padding(16.dp))
+            IconButton(
+                { editing = true },
+                Modifier.align(Alignment.TopEnd).padding(12.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50)),
+            ) { Icon(Icons.Filled.Edit, "Настроить камеру", tint = Color.White) }
+        }
+    }
+    if (editing) CameraDialog(store, p) { editing = false }
+}
+
+@Composable
+fun CameraDialog(store: DoorsStore, p: AccessPoint, onDismiss: () -> Unit) {
+    val cur = store.camera(p.id)
+    var host by remember { mutableStateOf(cur?.host ?: "") }
+    var port by remember { mutableStateOf((cur?.port ?: 554).toString()) }
+    var channel by remember { mutableStateOf(cur?.channel ?: "102") }
+    var user by remember { mutableStateOf(cur?.user ?: "admin") }
+    var password by remember { mutableStateOf("") }
+    val hasPassword = store.hasCameraPassword(p.id)
+    SidePanelDialog("Камера: ${p.name}", onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(host, { host = it.trim() }, Modifier.weight(1f), label = { Text("IP камеры") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                OutlinedTextField(port, { port = it.filter(Char::isDigit) }, Modifier.width(110.dp), label = { Text("RTSP-порт") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                OutlinedTextField(channel, { channel = it.filter(Char::isDigit) }, Modifier.width(110.dp), label = { Text("Канал") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(user, { user = it }, Modifier.weight(1f), label = { Text("Логин камеры") }, singleLine = true)
+                OutlinedTextField(password, { password = it }, Modifier.weight(1f), singleLine = true,
+                    label = { Text(if (hasPassword) "Пароль (оставьте пустым — без изменений)" else "Пароль камеры") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            }
+            Text(
+                "Канал 102 — второй (облегчённый) поток Hikvision. Пароль хранится зашифрованным на этом устройстве. " +
+                    "Несколько неверных паролей подряд камера блокирует вход на 30 минут.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    {
+                        store.setCamera(p.id, CameraBinding(host, port.toIntOrNull() ?: 554, channel.ifEmpty { "102" }, user.trim()), password)
+                        onDismiss()
+                    },
+                    enabled = host.isNotBlank() && (hasPassword || password.isNotEmpty() || user.isBlank()),
+                ) { Text("Сохранить") }
+                if (cur != null) {
+                    OutlinedButton({ store.removeCamera(p.id); onDismiss() },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Отвязать камеру") }
+                }
+            }
+        }
+    }
+}
+
+// endregion
+
 // region Настройки и журнал
 
 @Composable
@@ -499,7 +609,7 @@ fun SettingsDialog(store: DoorsStore, onDismiss: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Text("Выйти и забыть пароль")
             }
-            Text("Версия 0.1.1", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Версия 0.2.0", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

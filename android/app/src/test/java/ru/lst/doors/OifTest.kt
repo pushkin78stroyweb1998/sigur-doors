@@ -136,6 +136,22 @@ class DoorsStoreTest {
         assertTrue(s.log.first().detail.contains("ERROR AP OFFLINE"))
     }
 
+    @Test fun cameraBindingUrlAndSecrets() {
+        val (s, secrets) = store(FakeTransport())
+        val b = CameraBinding("192.0.2.46", user = "admin")
+        assertEquals("rtsp://admin:p%40ss%3Aw%2Fd%20x@192.0.2.46:554/Streaming/Channels/102", b.rtspUrl("p@ss:w/d x"))
+        assertEquals("rtsp://admin@192.0.2.46:554/Streaming/Channels/102", b.safeUrl)
+        s.setCamera(3, b, "secret")
+        assertEquals("secret", secrets.values["camera:3"])
+        assertTrue(s.cameraUrl(3)!!.contains(":secret@"))
+        s.setCamera(3, b.copy(channel = "101"), "")
+        assertEquals("secret", secrets.values["camera:3"])
+        assertTrue(s.cameraUrl(3)!!.endsWith("/Streaming/Channels/101"))
+        s.removeCamera(3)
+        assertNull(s.cameraUrl(3))
+        assertNull(secrets.values["camera:3"])
+    }
+
     @Test fun connectionFailure() = runBlocking {
         val (s, _) = store(FakeTransport(failConnect = true))
         s.login("h", 3312, "demo", "demo", false)

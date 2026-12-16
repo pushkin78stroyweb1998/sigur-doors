@@ -14,12 +14,35 @@ import ru.lst.doors.oif.OifSession
 import ru.lst.doors.oif.PassDirection
 import ru.lst.doors.oif.TraceLine
 
+/** Камера, привязанная к точке доступа (RTSP, у Hikvision второй поток — канал 102). */
+data class CameraBinding(
+    val host: String,
+    val port: Int = 554,
+    val channel: String = "102",
+    val user: String = "admin",
+) {
+    val path get() = "/Streaming/Channels/$channel"
+    val label get() = "$host · канал $channel"
+
+    /** rtsp://user:pass@host:port/Streaming/Channels/102 — логин и пароль кодируются для URL. */
+    fun rtspUrl(password: String): String {
+        fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8").replace("+", "%20")
+        val auth = if (user.isEmpty()) "" else enc(user) + (if (password.isEmpty()) "" else ":" + enc(password)) + "@"
+        return "rtsp://$auth$host:$port$path"
+    }
+
+    /** Для показа на экране и в журнале — без пароля. */
+    val safeUrl get() = "rtsp://${if (user.isEmpty()) "" else "$user@"}$host:$port$path"
+}
+
 data class ServerSettings(
     val host: String = "",
     val port: Int = 3312,
     val user: String = "",
     val rememberPassword: Boolean = true,
     val controlAllowedIds: List<Int> = emptyList(),
+    val cameras: Map<Int, CameraBinding> = emptyMap(),
+    val lastSelectedId: Int? = null,
 ) {
     val isComplete get() = host.isNotBlank() && user.isNotBlank() && port in 1..65535
     val account get() = "$user@$host:$port"
@@ -92,6 +115,36 @@ class DoorsStore(
         settings = settings.copy(controlAllowedIds = ids)
         storage.save(settings)
     }
+
+    fun camera(id: Int): CameraBinding? = settings.cameras[id]
+
+    fun cameraUrl(id: Int): String? {
+        val c = settings.cameras[id] ?: return null
+        return c.rtspUrl(secrets.load(cameraAccount(id)) ?: "")
+    }
+
+    fun hasCameraPassword(id: Int) = !secrets.load(cameraAccount(id)).isNullOrEmpty()
+
+    /** Пароль камеры хранится отдельно и зашифрованно; пустой пароль при изменении — оставить прежний. */
+    fun setCamera(id: Int, binding: CameraBinding, password: String) {
+        settings = settings.copy(cameras = settings.cameras + (id to binding))
+        storage.save(settings)
+        if (password.isNotEmpty()) secrets.save(cameraAccount(id), password)
+    }
+
+    fun removeCamera(id: Int) {
+        settings = settings.copy(cameras = settings.cameras - id)
+        storage.save(settings)
+        secrets.delete(cameraAccount(id))
+    }
+
+    fun select(id: Int?) {
+        if (settings.lastSelectedId == id) return
+        settings = settings.copy(lastSelectedId = id)
+        storage.save(settings)
+    }
+
+    private fun cameraAccount(id: Int) = "camera:$id"
 
     fun updateControlAllowed(text: String) {
         settings = settings.copy(controlAllowedIds = OifProtocol.parseIds(text))

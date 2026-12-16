@@ -1,5 +1,7 @@
 package ru.lst.doors
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -14,7 +16,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import ru.lst.doors.oif.FakeTransport
 import ru.lst.doors.oif.PassDirection
+import ru.lst.doors.ui.DemoVideo
 import ru.lst.doors.ui.DoorsTheme
+import ru.lst.doors.ui.LocalVideoRenderer
+import ru.lst.doors.ui.VideoStatus
 import ru.lst.doors.ui.LoginScreen
 import ru.lst.doors.ui.MainScreen
 
@@ -32,6 +37,19 @@ class ScreenshotTest {
         s
     }
 
+    /** Тема + заглушка видео вместо RTSP-плеера. */
+    @Composable
+    private fun T(dark: Boolean, content: @Composable () -> Unit) {
+        CompositionLocalProvider(LocalVideoRenderer provides { _, m, onStatus -> onStatus(VideoStatus.Playing); DemoVideo(m) }) {
+            DoorsTheme(dark, content)
+        }
+    }
+
+    private fun withCamera(s: DoorsStore): DoorsStore {
+        s.setCamera(3, CameraBinding("192.0.2.46"), "demo-pass")
+        return s
+    }
+
     private fun shot(name: String) = compose.onRoot().captureRoboImage("build/shots/$name.png")
 
     @Test fun login() {
@@ -42,38 +60,45 @@ class ScreenshotTest {
 
     @Test fun listEmptyDetail() {
         val s = loggedIn()
-        compose.setContent { DoorsTheme(false) { MainScreen(s) } }
+        compose.setContent { T(false) { MainScreen(s) } }
         shot("light_list")
     }
 
     @Test fun detailControl() {
-        val s = loggedIn()
-        compose.setContent { DoorsTheme(false) { MainScreen(s, initialSelected = 3) } }
+        val s = withCamera(loggedIn())
+        compose.setContent { T(false) { MainScreen(s, initialSelected = 3) } }
         shot("light_detail")
     }
 
     @Test fun detailControlDark() {
-        val s = loggedIn()
-        compose.setContent { DoorsTheme(true) { MainScreen(s, initialSelected = 3) } }
+        val s = withCamera(loggedIn())
+        compose.setContent { T(true) { MainScreen(s, initialSelected = 3) } }
         shot("dark_detail")
     }
 
     @Test fun detailReadOnly() {
         val s = loggedIn()
-        compose.setContent { DoorsTheme(false) { MainScreen(s, initialSelected = 17) } }
+        compose.setContent { T(false) { MainScreen(s, initialSelected = 17) } }
         shot("light_detail_readonly")
     }
 
     @Test fun afterOpen() {
-        val s = loggedIn()
+        val s = withCamera(loggedIn())
         runBlocking { s.allowPass(s.points.first { it.id == 3 }, PassDirection.ENTRY) }
-        compose.setContent { DoorsTheme(false) { MainScreen(s, initialSelected = 3) } }
+        compose.setContent { T(false) { MainScreen(s, initialSelected = 3) } }
         shot("light_after_open")
+    }
+
+    @Test fun cameraDialog() {
+        val s = loggedIn()
+        compose.setContent { T(false) { MainScreen(s, initialSelected = 17, initialDialog = "camera") } }
+        compose.waitForIdle()
+        captureScreenRoboImage("build/shots/light_camera_dialog.png")
     }
 
     @Test fun settingsDialog() {
         val s = loggedIn()
-        compose.setContent { DoorsTheme(false) { MainScreen(s, initialSelected = 3, initialDialog = "settings") } }
+        compose.setContent { T(false) { MainScreen(s, initialSelected = 3, initialDialog = "settings") } }
         compose.waitForIdle()
         captureScreenRoboImage("build/shots/light_settings.png")
     }
@@ -86,7 +111,7 @@ class ScreenshotTest {
             s.allowPass(s.points.first { it.id == 23 }, PassDirection.EXIT)
         }
         s.banner = null
-        compose.setContent { DoorsTheme(true) { MainScreen(s, initialSelected = 3, initialDialog = "log") } }
+        compose.setContent { T(true) { MainScreen(s, initialSelected = 3, initialDialog = "log") } }
         compose.waitForIdle()
         captureScreenRoboImage("build/shots/dark_log.png")
     }

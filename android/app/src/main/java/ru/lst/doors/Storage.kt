@@ -21,17 +21,28 @@ class PrefsSettings(context: Context) : SettingsStorage {
         return runCatching {
             val o = JSONObject(j)
             val ids = o.optJSONArray("ids") ?: JSONArray()
+            val cams = o.optJSONObject("cameras") ?: JSONObject()
             ServerSettings(
                 host = o.optString("host"), port = o.optInt("port", 3312), user = o.optString("user"),
                 rememberPassword = o.optBoolean("remember", true),
                 controlAllowedIds = (0 until ids.length()).map { ids.getInt(it) },
+                cameras = cams.keys().asSequence().mapNotNull { k ->
+                    val c = cams.getJSONObject(k)
+                    k.toIntOrNull()?.let { it to CameraBinding(c.getString("host"), c.optInt("port", 554), c.optString("channel", "102"), c.optString("user", "admin")) }
+                }.toMap(),
+                lastSelectedId = if (o.has("selected")) o.getInt("selected") else null,
             )
         }.getOrNull()
     }
 
     override fun save(s: ServerSettings) {
+        val cams = JSONObject()
+        s.cameras.forEach { (id, c) ->
+            cams.put(id.toString(), JSONObject().put("host", c.host).put("port", c.port).put("channel", c.channel).put("user", c.user))
+        }
         val o = JSONObject().put("host", s.host).put("port", s.port).put("user", s.user)
-            .put("remember", s.rememberPassword).put("ids", JSONArray(s.controlAllowedIds))
+            .put("remember", s.rememberPassword).put("ids", JSONArray(s.controlAllowedIds)).put("cameras", cams)
+        s.lastSelectedId?.let { o.put("selected", it) }
         prefs.edit().putString("settings", o.toString()).apply()
     }
 
