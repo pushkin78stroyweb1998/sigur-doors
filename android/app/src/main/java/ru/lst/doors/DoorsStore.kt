@@ -14,15 +14,20 @@ import ru.lst.doors.oif.OifSession
 import ru.lst.doors.oif.PassDirection
 import ru.lst.doors.oif.TraceLine
 
-/** Камера, привязанная к точке доступа (RTSP, у Hikvision второй поток — канал 102). */
+/**
+ * Камера, привязанная к точке доступа (RTSP).
+ * [channel] — номер канала Hikvision (102 = второй поток → /Streaming/Channels/102)
+ * или произвольный путь потока (например, zah-cam1 у ретранслятора регистратора).
+ */
 data class CameraBinding(
     val host: String,
     val port: Int = 554,
     val channel: String = "102",
     val user: String = "admin",
 ) {
-    val path get() = "/Streaming/Channels/$channel"
-    val label get() = "$host · канал $channel"
+    private val isChannelNumber get() = channel.isNotEmpty() && channel.all(Char::isDigit)
+    val path get() = if (isChannelNumber) "/Streaming/Channels/$channel" else "/" + channel.trim().trimStart('/')
+    val label get() = if (isChannelNumber) "$host · канал $channel" else "$host$path"
 
     /** rtsp://user:pass@host:port/Streaming/Channels/102 — логин и пароль кодируются для URL. */
     fun rtspUrl(password: String): String {

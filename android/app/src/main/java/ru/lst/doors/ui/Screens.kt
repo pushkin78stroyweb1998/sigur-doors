@@ -531,8 +531,8 @@ fun CameraDialog(store: DoorsStore, p: AccessPoint, onDismiss: () -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
                 OutlinedTextField(port, { port = it.filter(Char::isDigit) }, Modifier.width(110.dp), label = { Text("RTSP-порт") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(channel, { channel = it.filter(Char::isDigit) }, Modifier.width(110.dp), label = { Text("Канал") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                OutlinedTextField(channel, { channel = it.trim() }, Modifier.width(170.dp), label = { Text("Канал или путь") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(user, { user = it }, Modifier.weight(1f), label = { Text("Логин камеры") }, singleLine = true)
@@ -542,7 +542,8 @@ fun CameraDialog(store: DoorsStore, p: AccessPoint, onDismiss: () -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
             }
             Text(
-                "Канал 102 — второй (облегчённый) поток Hikvision. Пароль хранится зашифрованным на этом устройстве. " +
+                "Канал 102 — второй (облегчённый) поток Hikvision; для ретранслятора укажите путь потока (например, zah-cam1). " +
+                    "Пароль хранится зашифрованным на этом устройстве. " +
                     "Несколько неверных паролей подряд камера блокирует вход на 30 минут.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -609,7 +610,7 @@ fun SettingsDialog(store: DoorsStore, onDismiss: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Text("Выйти и забыть пароль")
             }
-            Text("Версия 0.2.0", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Версия 0.2.1", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
