@@ -92,6 +92,22 @@ final class DoorsStoreTests: XCTestCase {
         XCTAssertFalse(fake.received.contains { $0.hasPrefix("ALLOWPASS 2") }, "команда не должна уходить на сервер")
     }
 
+    @MainActor func testEnableControlFromDetail() async throws {
+        let fake = FakeTransport()
+        let (store, _) = makeStore(fake, allowed: [])
+        await store.login(host: "h", port: 3312, user: "demo", password: "demo", remember: false)
+        let p = try XCTUnwrap(store.points.first { $0.id == 3 })
+        XCTAssertFalse(store.canControl(3))
+        let denied = await store.allowPass(p, direction: .entry)
+        XCTAssertFalse(denied)
+        store.setControl(3, enabled: true)
+        XCTAssertTrue(store.canControl(3))
+        let ok = await store.allowPass(p, direction: .entry)
+        XCTAssertTrue(ok)
+        store.setControl(3, enabled: false)
+        XCTAssertFalse(store.canControl(3))
+    }
+
     @MainActor func testAllowPassServerErrorIsLogged() async throws {
         let fake = FakeTransport()
         let (store, _) = makeStore(fake, allowed: [23])

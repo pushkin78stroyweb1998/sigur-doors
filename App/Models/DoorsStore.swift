@@ -102,6 +102,13 @@ final class DoorsStore {
 
     func canControl(_ id: Int) -> Bool { settings.controlAllowedIDs.contains(id) }
 
+    func setControl(_ id: Int, enabled: Bool) {
+        var ids = settings.controlAllowedIDs.filter { $0 != id }
+        if enabled { ids.append(id) }
+        settings.controlAllowedIDs = ids
+        storage.saveSettings(settings)
+    }
+
     func updateControlAllowed(_ text: String) {
         settings.controlAllowedIDs = ServerSettings.parseIDs(text)
         storage.saveSettings(settings)

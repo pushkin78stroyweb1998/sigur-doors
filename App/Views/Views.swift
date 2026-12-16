@@ -230,6 +230,7 @@ struct PointDetailView: View {
     let pointID: Int
     @State private var direction: PassDirection = .entry
     @State private var confirm = false
+    @State private var confirmEnable = false
 
     var body: some View {
         if let p = store.points.first(where: { $0.id == pointID }) {
@@ -267,10 +268,22 @@ struct PointDetailView: View {
                              ? "Сервер Sigur разрешит один проход через эту точку (команда ALLOWPASS). Действие записывается в журнал приложения и в журнал Sigur."
                              : "Точка не на связи с сервером, команда не пройдёт.")
                     }
+                    Section {
+                        Button("Выключить управление этой точкой", role: .destructive) {
+                            store.setControl(p.id, enabled: false)
+                        }
+                    }
                 } else {
                     Section {
-                        Label("Управление этой точкой выключено. Добавьте её ID в настройках, чтобы открыть с телефона.", systemImage: "lock.fill")
+                        Label("Управление этой точкой выключено: сейчас только просмотр.", systemImage: "lock.fill")
                             .foregroundStyle(.secondary)
+                        Button {
+                            confirmEnable = true
+                        } label: {
+                            Label("Включить управление этой точкой", systemImage: "hand.tap.fill")
+                        }
+                    } footer: {
+                        Text("После включения на этом экране появится кнопка «Открыть на один проход». Список таких точек — в настройках.")
                     }
                 }
                 if let err = store.lastError {
@@ -283,6 +296,10 @@ struct PointDetailView: View {
             .confirmationDialog("Открыть «\(p.name)» на один проход (\(direction.title.lowercased()))?",
                                 isPresented: $confirm, titleVisibility: .visible) {
                 Button("Открыть") { Task { await store.allowPass(p, direction: direction) } }
+                Button("Отмена", role: .cancel) {}
+            }
+            .confirmationDialog("Разрешить открывать «\(p.name)» с этого iPhone?", isPresented: $confirmEnable, titleVisibility: .visible) {
+                Button("Включить управление") { store.setControl(p.id, enabled: true) }
                 Button("Отмена", role: .cancel) {}
             }
         } else {
@@ -308,7 +325,7 @@ struct SettingsView: View {
                 Section {
                     TextField("Например: 3", text: $allowedText)
                         .keyboardType(.numbersAndPunctuation)
-                        .onSubmit { store.updateControlAllowed(allowedText) }
+                        .onChange(of: allowedText) { _, text in store.updateControlAllowed(text) }
                 } header: { Text("Точки с управлением") } footer: {
                     Text("ID точек через запятую. Открывать с телефона можно только их; остальные — только просмотр. Права самого оператора в Sigur при этом тоже действуют.")
                 }
