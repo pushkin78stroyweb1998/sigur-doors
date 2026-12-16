@@ -2,3 +2,6 @@
 build/
 build-artifacts/
 .DS_Store
+.cm_ids
+tools/cm_watch_local.py
+release-*/
